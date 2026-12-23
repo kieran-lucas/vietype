@@ -9,10 +9,11 @@ import {
 } from 'react';
 import { formatNumberVi } from '../analytics/analytics';
 import { playKeystrokeSound } from '../audio/sound';
-import { generateTestContent, listPassagesByFilter } from '../content/generator';
+import { generateTestContent, buildPracticeText, listPassagesByFilter } from '../content/generator';
 import { generateSeed } from '../content/prng';
 import { DIFFICULTY_LABELS, TOPIC_LABELS } from '../content/words';
-import { buildRenderedWords } from '../engine/alignment';
+import { buildRenderedWords, collectMistypedWords } from '../engine/alignment';
+import { normalizeTypedInput, segmentGraphemes } from '../engine/unicode';
 import { buildComparabilityKey, calculateMetrics } from '../engine/scoring';
 import {
   createSession,
@@ -40,15 +41,22 @@ import type {
 } from '../types/typing';
 import { loadTestConfig, saveTestConfig } from '../storage/persistence';
 import { ResultsView } from './ResultsView';
+import { TypingCanvas } from './TypingCanvas';
 
 const TIME_PRESETS = [15, 30, 60, 120];
 const WORD_PRESETS = [10, 25, 50, 100];
+
+export interface PracticeRequest {
+  id: number;
+  words: string[];
+}
 
 interface TypingViewProps {
   settings: UserSettings;
   history: TestRecord[];
   onCompleteTest: (record: TestRecord) => TestRecord;
   onNavigateHistory: () => void;
+  practiceRequest?: PracticeRequest | null;
 }
 
 export function TypingView({
@@ -56,6 +64,7 @@ export function TypingView({
   history,
   onCompleteTest,
   onNavigateHistory,
+  practiceRequest,
 }: TypingViewProps) {
   const [initialConfig] = useState(() => loadTestConfig());
   const [mode, setMode] = useState<TestMode>(settings.defaultMode);
@@ -86,9 +95,8 @@ export function TypingView({
   const [clockNow, setClockNow] = useState<number>(() => performance.now());
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const viewportRef = useRef<HTMLDivElement | null>(null);
-  const activeWordRef = useRef<HTMLSpanElement | null>(null);
   const completedIdRef = useRef<string | null>(null);
+  const rawLengthRef = useRef<number>(0);
 
   useEffect(() => {
     saveTestConfig({ durationSeconds, wordCount, topic, options });
@@ -190,6 +198,10 @@ export function TypingView({
       totalTypedGraphemes: r.totalTypedGraphemes,
       elapsedMs: r.elapsedMs,
       samples: session.samples,
+      mistypedWords: collectMistypedWords(
+        session.targetWords,
+        session.finalizedTyped ?? session.normalizedTyped,
+      ),
       comparabilityKey,
       isPersonalBest: false,
     };
@@ -253,12 +265,41 @@ export function TypingView({
   const handleNewTest = useCallback(() => {
     completedIdRef.current = null;
     setCompletedRecord(null);
+    const nextSeed = generateSeed();
+    const nextPassageId = mode === 'paragraph' ? '' : selectedPassageId;
     if (mode === 'paragraph') {
       setSelectedPassageId('');
     }
-    setSeed(generateSeed());
+    setSeed(nextSeed);
+    const nextContent = generateTestContent({
+      mode,
+      difficulty,
+      topic,
+      wordCount,
+      durationSeconds,
+      options,
+      passageId: nextPassageId || undefined,
+      customText: customAppliedText,
+      seed: nextSeed,
+    });
+    setSession(
+      createSession({
+        mode,
+        targetText: nextContent.text,
+        durationSeconds,
+      }),
+    );
     window.setTimeout(() => textareaRef.current?.focus(), 0);
-  }, [mode]);
+  }, [
+    mode,
+    difficulty,
+    topic,
+    wordCount,
+    durationSeconds,
+    options,
+    selectedPassageId,
+    customAppliedText,
+  ]);
 
   // Global keyboard shortcuts: Tab (outside custom editor/modal), Esc, or Alt+R to restart
   useEffect(() => {
@@ -332,16 +373,34 @@ export function TypingView({
       const nativeComposing =
         (e.nativeEvent as InputEvent & { isComposing?: boolean }).isComposing ?? false;
       setClockNow(now);
-
-      setSession((prev) => {
-        const next = handleInputChange(prev, val, now, prev.isComposing || nativeComposing);
-        if (settings.soundEnabled && val.length > prev.rawTyped.length) {
-          playKeystrokeSound(settings.soundVolume, false);
+      // Side effects stay outside the state updater (updaters may run twice in StrictMode).
+      if (settings.soundEnabled && val.length > rawLengthRef.current) {
+        let committedError = false;
+        if (val.endsWith(' ') && !nativeComposing) {
+          const normalized = normalizeTypedInput(val);
+          const tokens = normalized.split(' ');
+          const committedIdx = tokens.length - 2;
+          if (committedIdx >= 0 && committedIdx < session.targetWords.length) {
+            committedError = tokens[committedIdx] !== session.targetWords[committedIdx];
+          }
         }
-        return next;
-      });
+        playKeystrokeSound(settings.soundVolume, committedError);
+      }
+      rawLengthRef.current = val.length;
+      setSession((prev) =>
+        handleInputChange(prev, val, now, prev.isComposing || nativeComposing),
+      );
     },
-    [settings.soundEnabled, settings.soundVolume],
+    [settings.soundEnabled, settings.soundVolume, session.targetWords],
+  );
+
+  useEffect(() => {
+    rawLengthRef.current = session.rawTyped.length;
+  }, [session.rawTyped]);
+
+  const targetGraphemes = useMemo(
+    () => session.targetWords.map((w) => segmentGraphemes(w)),
+    [session.targetWords],
   );
 
   // Render grapheme-aware word states
@@ -350,35 +409,16 @@ export function TypingView({
       buildRenderedWords(session.targetWords, session.normalizedTyped, {
         isComposing: session.isComposing,
         isCompleted: session.status === 'completed',
+        targetGraphemes,
       }),
-    [session.targetWords, session.normalizedTyped, session.isComposing, session.status],
+    [
+      session.targetWords,
+      session.normalizedTyped,
+      session.isComposing,
+      session.status,
+      targetGraphemes,
+    ],
   );
-
-  // Keep active line smoothly visible inside the typing viewport
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    const activeEl = activeWordRef.current;
-    if (!viewport || !activeEl) return;
-
-    // Snap by whole rows: keep the active row on the 2nd visible line.
-    const firstEl = viewport.querySelector<HTMLElement>('.t-word');
-    const wordsEl = activeEl.parentElement;
-    const gap = wordsEl ? parseFloat(getComputedStyle(wordsEl).rowGap) || 0 : 0;
-    const pitch = activeEl.offsetHeight + gap;
-    const rowOffset = activeEl.offsetTop - (firstEl ? firstEl.offsetTop : 0);
-    const targetTop = Math.max(0, rowOffset - pitch);
-
-    if (Math.abs(viewport.scrollTop - targetTop) > 1) {
-      if (typeof viewport.scrollTo === 'function') {
-        viewport.scrollTo({
-          top: targetTop,
-          behavior: settings.reducedMotion ? 'auto' : 'smooth',
-        });
-      } else {
-        viewport.scrollTop = targetTop;
-      }
-    }
-  }, [rendered.activeWordIndex, settings.reducedMotion]);
 
   // Live metrics calculation
   const liveMetrics = useMemo(() => {
@@ -403,6 +443,46 @@ export function TypingView({
     mode === 'time'
       ? Math.ceil((remainingMs ?? durationSeconds * 1000) / 1000)
       : Math.floor(getElapsedMs(session.timer, clockNow) / 1000);
+  const progress =
+    session.status === 'idle'
+      ? 0
+      : mode === 'time'
+        ? Math.min(1, getElapsedMs(session.timer, clockNow) / (durationSeconds * 1000))
+        : session.targetWords.length > 0
+          ? Math.min(1, rendered.activeWordIndex / session.targetWords.length)
+          : 0;
+
+  // Practice drill built from mistyped words (from results or the statistics page).
+  const startPractice = useCallback(
+    (words: string[]) => {
+      const text = buildPracticeText(words, generateSeed());
+      if (!text) return;
+      completedIdRef.current = null;
+      setCompletedRecord(null);
+      setCustomDraft(text);
+      setCustomAppliedText(text);
+      setCustomError(null);
+      setMode('custom');
+      setSeed(generateSeed());
+      setSession(
+        createSession({
+          mode: 'custom',
+          targetText: text,
+          durationSeconds,
+        }),
+      );
+      window.setTimeout(() => textareaRef.current?.focus(), 0);
+    },
+    [durationSeconds],
+  );
+
+  const lastPracticeIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (practiceRequest && practiceRequest.id !== lastPracticeIdRef.current) {
+      lastPracticeIdRef.current = practiceRequest.id;
+      startPractice(practiceRequest.words);
+    }
+  }, [practiceRequest, startPractice]);
 
   const handleApplyCustomDuration = () => {
     const num = Number(customDurationInput);
@@ -442,6 +522,7 @@ export function TypingView({
         onRetrySame={handleRestartSame}
         onNewTest={handleNewTest}
         onViewHistory={onNavigateHistory}
+        onPracticeWords={startPractice}
       />
     );
   }
@@ -450,7 +531,7 @@ export function TypingView({
     <section aria-label="Không gian kiểm tra tốc độ gõ">
       {/* Control Bar */}
       <div
-        className="control-bar"
+        className={`control-bar${session.status === 'running' ? ' dimmed' : ''}`}
         role="toolbar"
         aria-label="Tùy chỉnh bài kiểm tra"
         onClick={(e) => {
@@ -724,23 +805,29 @@ export function TypingView({
         </div>
 
         <div className="live-metric-cell">
-          <span className="live-metric-label">Tiến độ</span>
+          <span className="live-metric-label">{mode === 'time' ? 'Số từ' : 'Tiến độ'}</span>
           <span className="live-metric-value tabular">
-            {rendered.activeWordIndex}/{session.targetWords.length}
+            {mode === 'time'
+              ? rendered.activeWordIndex
+              : `${rendered.activeWordIndex}/${session.targetWords.length}`}
           </span>
           <span className="live-metric-sub">
-            {generatedContent.passageTitle ?? 'Từ đã qua'}
+            {generatedContent.passageTitle ??
+              (mode === 'time' ? 'Từ đã hoàn thành' : 'Từ đã qua')}
           </span>
         </div>
       </div>
 
       {/* Main Typing Canvas */}
       <div
-        className={`typing-stage caret-${settings.caretStyle}${
-          isFocused ? ' focused' : ''
-        }${session.isComposing ? ' composing' : ''}`}
+        className={`typing-stage${isFocused ? ' focused' : ''}${
+          session.isComposing ? ' composing' : ''
+        }`}
         onClick={focusTypingInput}
       >
+        <div className="stage-progress" aria-hidden="true">
+          <span style={{ transform: `scaleX(${progress})` }} />
+        </div>
         <textarea
           ref={textareaRef}
           className="ime-source-input"
@@ -760,47 +847,18 @@ export function TypingView({
           autoFocus
         />
 
-        <div
-          ref={viewportRef}
-          className={`typing-viewport size-${settings.fontSize} density-${settings.textDensity}`}
-          aria-hidden="true"
-        >
-          <div className="typing-words">
-            {rendered.words.map((word) => {
-              const showCaretAtEnd =
-                word.isActive &&
-                isFocused &&
-                rendered.caretGraphemeIndex >= word.graphemes.length;
-
-              return (
-                <span
-                  key={word.wordIndex}
-                  ref={word.isActive ? activeWordRef : undefined}
-                  className={`t-word${
-                    word.isCommitted && word.hasError ? ' committed-error' : ''
-                  }${
-                    word.isActive && session.isComposing ? ' provisional-active' : ''
-                  }${showCaretAtEnd ? ' caret-end' : ''}`}
-                >
-                  {word.graphemes.map((g, gIdx) => {
-                    const showCaretBefore =
-                      word.isActive && isFocused && rendered.caretGraphemeIndex === gIdx;
-                    return (
-                      <span
-                        key={gIdx}
-                        className={`t-char ${g.state}${
-                          showCaretBefore ? ' caret-before' : ''
-                        }`}
-                      >
-                        {g.char}
-                      </span>
-                    );
-                  })}
-                </span>
-              );
-            })}
-          </div>
-        </div>
+        <TypingCanvas
+          words={rendered.words}
+          activeWordIndex={rendered.activeWordIndex}
+          caretGraphemeIndex={rendered.caretGraphemeIndex}
+          status={session.status}
+          isFocused={isFocused}
+          isComposing={session.isComposing}
+          caretStyle={settings.caretStyle}
+          fontSize={settings.fontSize}
+          textDensity={settings.textDensity}
+          reducedMotion={settings.reducedMotion}
+        />
 
         <div className="stage-toolbar">
           <div className="ime-status-pill">
@@ -810,7 +868,7 @@ export function TypingView({
             />
             <span>
               {!isFocused
-                ? 'Nhấp vào vùng văn bản để bắt đầu gõ'
+                ? 'Đang tạm dừng nhập'
                 : session.isComposing
                   ? 'Đang tổ hợp dấu tiếng Việt (IME)...'
                   : 'Hỗ trợ trực tiếp bộ gõ hệ điều hành (Telex / VNI)'}

@@ -284,3 +284,29 @@ export function listPassagesByFilter(
     return matchDiff && matchTopic;
   });
 }
+
+/**
+ * Build a deterministic practice drill from a list of words: every word appears several
+ * times in shuffled order, never twice in a row.
+ */
+export function buildPracticeText(words: string[], seed: number, minTokens = 24): string {
+  const clean = Array.from(
+    new Set(words.map((w) => normalizeTargetText(w)).filter((w) => w.length > 0)),
+  );
+  if (clean.length === 0) return '';
+  const rng = createSeededRandom(seed);
+  const target = Math.min(150, Math.max(minTokens, clean.length * 3));
+  const tokens: string[] = [];
+  while (tokens.length < target) {
+    const round = [...clean];
+    for (let i = round.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [round[i], round[j]] = [round[j]!, round[i]!];
+    }
+    if (round.length > 1 && round[0] === tokens[tokens.length - 1]) {
+      [round[0], round[1]] = [round[1]!, round[0]!];
+    }
+    tokens.push(...round);
+  }
+  return tokens.slice(0, target).join(' ');
+}

@@ -313,6 +313,16 @@ button {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   margin-bottom: var(--space-6);
+  transition: opacity 0.22s ease;
+}
+
+.control-bar.dimmed {
+  opacity: 0.35;
+}
+
+.control-bar.dimmed:hover,
+.control-bar.dimmed:focus-within {
+  opacity: 1;
 }
 
 .control-group {
@@ -424,12 +434,32 @@ button {
 /* Typing Canvas */
 .typing-stage {
   position: relative;
+  overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: var(--space-8) var(--space-8);
   transition: border-color 0.15s ease;
   cursor: text;
+}
+
+.stage-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: transparent;
+  pointer-events: none;
+}
+
+.stage-progress > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: transform 0.12s linear;
 }
 
 .typing-stage.focused {
@@ -482,11 +512,34 @@ button {
 }
 
 .typing-words {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   column-gap: 0.42em;
   row-gap: var(--row-gap);
   padding: 4px 2px;
+  transition: filter 0.16s ease, opacity 0.16s ease;
+}
+
+.typing-viewport.is-blurred .typing-words {
+  filter: blur(2.5px);
+  opacity: 0.42;
+}
+
+.focus-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary);
+  letter-spacing: 0;
+  line-height: 1.4;
+  text-align: center;
+  padding: var(--space-4);
+  pointer-events: none;
 }
 
 .t-word {
@@ -536,51 +589,43 @@ button {
   color: var(--text-untyped);
 }
 
-/* Caret styles */
-.t-caret-host {
-  position: relative;
+/* Smooth GPU-accelerated Caret */
+.smooth-caret {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 2;
+  will-change: transform, width;
+  transition: transform 65ms cubic-bezier(0.22, 1, 0.36, 1), width 65ms ease-out, opacity 120ms ease;
 }
 
-.caret-line .t-char.caret-before::before {
+.smooth-caret.hidden {
+  opacity: 0;
+}
+
+.smooth-caret.style-line::before {
   content: '';
   position: absolute;
   left: -1px;
-  top: 12%;
-  bottom: 12%;
+  top: 14%;
+  bottom: 14%;
   width: 2.5px;
   background: var(--accent);
   border-radius: 1px;
-  animation: caret-blink 1.05s steps(1) infinite;
 }
 
-.caret-line .t-word.caret-end::after {
-  content: '';
-  position: absolute;
-  right: -2px;
-  top: 12%;
-  bottom: 12%;
-  width: 2.5px;
-  background: var(--accent);
-  border-radius: 1px;
-  animation: caret-blink 1.05s steps(1) infinite;
-}
-
-.caret-block .t-char.caret-before {
-  background: var(--accent);
-  color: #ffffff;
+.smooth-caret.style-block {
+  background: rgba(36, 87, 230, 0.16);
+  border: 1.5px solid var(--accent);
   border-radius: 2px;
 }
 
-.caret-block .t-word.caret-end::after {
-  content: ' ';
-  display: inline-block;
-  width: 0.48em;
-  background: var(--accent);
-  opacity: 0.65;
-  border-radius: 2px;
+[data-theme='dark'] .smooth-caret.style-block {
+  background: rgba(91, 139, 255, 0.22);
 }
 
-.caret-underline .t-char.caret-before::before {
+.smooth-caret.style-underline::before {
   content: '';
   position: absolute;
   left: 0;
@@ -588,23 +633,53 @@ button {
   bottom: 2px;
   height: 3px;
   background: var(--accent);
-  animation: caret-blink 1.05s steps(1) infinite;
+  border-radius: 1px;
 }
 
-.caret-underline .t-word.caret-end::after {
-  content: '';
-  position: absolute;
-  right: -0.35em;
-  width: 0.35em;
-  bottom: 2px;
-  height: 3px;
-  background: var(--accent);
+.smooth-caret.blink {
   animation: caret-blink 1.05s steps(1) infinite;
 }
 
 @keyframes caret-blink {
   0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0.15; }
+  50%, 100% { opacity: 0.18; }
+}
+
+/* Mistyped word list & storage alert */
+.word-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.word-list > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+}
+
+.word-list > span small {
+  font-size: 11px;
+  color: var(--error);
+  font-weight: 600;
+}
+
+.storage-banner {
+  margin-bottom: var(--space-5);
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--error);
+  background: var(--error-bg);
+  border: 1px solid var(--error);
+  border-radius: var(--radius-sm);
 }
 
 /* Real browser textarea kept accessible and positioned cleanly for OS IME candidate window */

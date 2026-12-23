@@ -113,6 +113,8 @@ export interface TestRecord {
   totalTypedGraphemes: number;
   elapsedMs: number;
   samples: IntervalSample[];
+  /** Distinct target words that were committed with an error (for targeted practice). */
+  mistypedWords?: string[];
   comparabilityKey: string;
   isPersonalBest: boolean;
 }

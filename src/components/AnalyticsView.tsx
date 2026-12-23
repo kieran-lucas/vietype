@@ -21,9 +21,10 @@ const MODE_LABELS: Record<TestMode, string> = {
 interface AnalyticsViewProps {
   history: TestRecord[];
   onStartTest: () => void;
+  onPracticeWords: (words: string[]) => void;
 }
 
-export function AnalyticsView({ history, onStartTest }: AnalyticsViewProps) {
+export function AnalyticsView({ history, onStartTest, onPracticeWords }: AnalyticsViewProps) {
   const [filters, setFilters] = useState<AnalyticsFilters>({
     period: 'all',
     mode: 'all',
@@ -265,6 +266,37 @@ export function AnalyticsView({ history, onStartTest }: AnalyticsViewProps) {
           </div>
 
           {/* Breakdown Tables */}
+          {summary.topMistypedWords.length > 0 && (
+            <div className="panel panel-pad" style={{ marginBottom: 24 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div className="eyebrow">Từ hay gõ sai nhất</div>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => onPracticeWords(summary.topMistypedWords.map((w) => w.word))}
+                >
+                  Luyện các từ này
+                </button>
+              </div>
+              <div className="word-list">
+                {summary.topMistypedWords.map((w) => (
+                  <span key={w.word}>
+                    {w.word}
+                    <small className="tabular">×{w.count}</small>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="grid-2">
             <div className="table-wrap">
               <table className="data-table">

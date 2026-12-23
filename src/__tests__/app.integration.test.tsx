@@ -73,4 +73,40 @@ describe('ViệtKý UI integration', () => {
     fireEvent.keyDown(typingInput, { key: 'Tab' });
     expect(typingInput.value).toBe('');
   });
+
+  it('lists mistyped words on ResultsView and launches a targeted practice drill', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tự nhập' }));
+    const editor = screen.getByLabelText(/Trình soạn thảo văn bản tự nhập/i);
+    fireEvent.change(editor, { target: { value: 'tiếng Việt quốc tế' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng văn bản' }));
+
+    const typingInput = screen.getByTestId('typing-input');
+    fireEvent.focus(typingInput);
+    // Mistype "tiếng" as "tieng", complete the rest
+    fireEvent.change(typingInput, { target: { value: 'tieng Việt quốc tế' } });
+
+    expect(screen.getByText('Kết quả hoàn thành')).toBeInTheDocument();
+    expect(screen.getByText(/Từ cần luyện thêm/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Luyện các từ này' }));
+
+    // Returns to typing view with practice words loaded
+    expect(screen.getByTestId('typing-input')).toBeInTheDocument();
+  });
+
+  it('allows starting a new test or pressing Tab from ResultsView without re-triggering completion', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tự nhập' }));
+    const editor = screen.getByLabelText(/Trình soạn thảo văn bản tự nhập/i);
+    fireEvent.change(editor, { target: { value: 'tiếng Việt quốc tế' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng văn bản' }));
+
+    const typingInput = screen.getByTestId('typing-input');
+    fireEvent.focus(typingInput);
+    fireEvent.change(typingInput, { target: { value: 'tiếng Việt quốc tế' } });
+    expect(screen.getByText('Kết quả hoàn thành')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bài kiểm tra mới' }));
+    expect(screen.getByTestId('typing-input')).toBeInTheDocument();
+  });
 });

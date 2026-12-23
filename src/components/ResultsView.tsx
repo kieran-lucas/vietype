@@ -20,6 +20,7 @@ interface ResultsViewProps {
   onRetrySame: () => void;
   onNewTest: () => void;
   onViewHistory: () => void;
+  onPracticeWords: (words: string[]) => void;
 }
 
 function buildImprovementSummary(
@@ -50,6 +51,7 @@ export function ResultsView({
   onRetrySame,
   onNewTest,
   onViewHistory,
+  onPracticeWords,
 }: ResultsViewProps) {
   const { comparableBest, previousComparable, wpmDeltaFromPrevious } =
     getComparableContext(allRecords, record);
@@ -88,16 +90,21 @@ export function ResultsView({
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-primary" onClick={onRetrySame}>
-            Kiểm tra lại
-          </button>
-          <button type="button" className="btn" onClick={onNewTest}>
-            Bài kiểm tra mới
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={onViewHistory}>
-            Xem lịch sử
-          </button>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-primary" onClick={onRetrySame}>
+              Kiểm tra lại
+            </button>
+            <button type="button" className="btn" onClick={onNewTest}>
+              Bài kiểm tra mới
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={onViewHistory}>
+              Xem lịch sử
+            </button>
+          </div>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            <kbd className="kbd">Tab</kbd> để kiểm tra lại ngay
+          </span>
         </div>
       </div>
 
@@ -159,7 +166,11 @@ export function ResultsView({
               {record.errorCount}
             </div>
             <div className="live-metric-sub">
-              {record.incorrectGraphemes} sai ký tự
+              {record.errorCount === 0
+                ? 'Không có lỗi'
+                : record.mistypedWords && record.mistypedWords.length > 0
+                  ? `${record.mistypedWords.length} từ có lỗi`
+                  : 'Gồm sai, thừa và thiếu'}
             </div>
           </div>
 
@@ -217,6 +228,36 @@ export function ResultsView({
       </div>
 
       {/* Insight & Comparison Summary */}
+      {record.mistypedWords && record.mistypedWords.length > 0 && (
+        <div className="panel panel-pad" style={{ marginBottom: 20 }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div className="eyebrow">
+              Từ cần luyện thêm ({record.mistypedWords.length})
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onPracticeWords(record.mistypedWords ?? [])}
+            >
+              Luyện các từ này
+            </button>
+          </div>
+          <div className="word-list">
+            {record.mistypedWords.map((w) => (
+              <span key={w}>{w}</span>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="grid-2">
         <div className="panel panel-pad">
           <div className="eyebrow">Nhận xét cải thiện</div>

@@ -136,6 +136,15 @@ export function isValidTestRecord(v: unknown): v is TestRecord {
     return false;
   }
 
+  if (
+    r.mistypedWords !== undefined &&
+    (!Array.isArray(r.mistypedWords) ||
+      r.mistypedWords.length > 100 ||
+      !r.mistypedWords.every((w) => typeof w === 'string' && w.length > 0 && w.length <= 60))
+  ) {
+    return false;
+  }
+
   return true;
 }
 
@@ -203,14 +212,60 @@ export function loadHistory(): TestRecord[] {
   }
 }
 
-export function saveHistory(records: TestRecord[]): TestRecord[] {
-  const normalized = recalculatePersonalBests(records);
+export type HistoryStorageStatus = 'ok' | 'trimmed' | 'failed';
+let lastHistoryStorageStatus: HistoryStorageStatus = 'ok';
+
+/** Result of the most recent history write (used to warn the user when storage is full). */
+export function getHistoryStorageStatus(): HistoryStorageStatus {
+  return lastHistoryStorageStatus;
+}
+
+export const MAX_STORED_SAMPLES = 120;
+
+/** Downsample interval samples so long tests do not bloat local storage. */
+export function compactSamples(
+  samples: IntervalSample[],
+  max = MAX_STORED_SAMPLES,
+): IntervalSample[] {
+  if (samples.length <= max) return samples;
+  const out: IntervalSample[] = [];
+  const step = (samples.length - 1) / (max - 1);
+  for (let i = 0; i < max; i++) {
+    out.push(samples[Math.round(i * step)]!);
+  }
+  return out;
+}
+
+function writeHistoryEnvelope(records: TestRecord[]): boolean {
   const envelope: VersionedEnvelope<TestRecord[]> = {
     schemaVersion: STORAGE_SCHEMA_VERSION,
     updatedAt: new Date().toISOString(),
-    data: normalized,
+    data: records,
   };
-  safeWriteStorage(STORAGE_KEY_HISTORY, JSON.stringify(envelope));
+  return safeWriteStorage(STORAGE_KEY_HISTORY, JSON.stringify(envelope));
+}
+
+/**
+ * Persist history. When the browser quota is exceeded, the per-second chart samples of
+ * older records are dropped progressively (summary metrics are always kept) instead of
+ * silently losing the newest result.
+ */
+export function saveHistory(records: TestRecord[]): TestRecord[] {
+  let normalized = recalculatePersonalBests(records);
+  if (writeHistoryEnvelope(normalized)) {
+    lastHistoryStorageStatus = 'ok';
+    return normalized;
+  }
+  for (const keepDetailed of [200, 50, 10, 0]) {
+    normalized = normalized.map((r, idx) =>
+      idx < keepDetailed || r.samples.length === 0 ? r : { ...r, samples: [] },
+    );
+    if (writeHistoryEnvelope(normalized)) {
+      lastHistoryStorageStatus = 'trimmed';
+      return normalized;
+    }
+  }
+  lastHistoryStorageStatus = 'failed';
   return normalized;
 }
 
@@ -218,8 +273,9 @@ export function addTestRecord(
   existing: TestRecord[],
   newRecord: TestRecord,
 ): { records: TestRecord[]; savedRecord: TestRecord } {
-  const updated = saveHistory([newRecord, ...existing]);
-  const savedRecord = updated.find((r) => r.id === newRecord.id) ?? newRecord;
+  const compacted = { ...newRecord, samples: compactSamples(newRecord.samples) };
+  const updated = saveHistory([compacted, ...existing]);
+  const savedRecord = updated.find((r) => r.id === newRecord.id) ?? compacted;
   return { records: updated, savedRecord };
 }
 

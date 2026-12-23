@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, lazy, Suspense } from 'react';
 import { Header, type NavSection } from './components/Header';
-import { TypingView } from './components/TypingView';
+import { TypingView, type PracticeRequest } from './components/TypingView';
 
 // Secondary screens are code-split so the typing screen loads fast.
 const AnalyticsView = lazy(() =>
@@ -18,6 +18,7 @@ const SettingsView = lazy(() =>
 import {
   addTestRecord,
   deleteTestRecord,
+  getHistoryStorageStatus,
   loadHistory,
   loadSettings,
   loadWeeklyGoals,
@@ -55,6 +56,13 @@ export function App() {
   const [history, setHistory] = useState<TestRecord[]>(() => loadHistory());
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
   const [weeklyGoals, setWeeklyGoals] = useState<WeeklyGoals>(() => loadWeeklyGoals());
+  const [practiceRequest, setPracticeRequest] = useState<PracticeRequest | null>(null);
+  const [storageFull, setStorageFull] = useState(false);
+
+  const handlePracticeWords = useCallback((words: string[]) => {
+    setPracticeRequest({ id: Date.now(), words });
+    setSection('test');
+  }, []);
 
   const resolvedTheme = useResolvedTheme(settings.theme);
 
@@ -73,6 +81,7 @@ export function App() {
     (record: TestRecord): TestRecord => {
       const res = addTestRecord(history, record);
       setHistory(res.records);
+      setStorageFull(getHistoryStorageStatus() === 'failed');
       return res.savedRecord;
     },
     [history],
@@ -80,6 +89,12 @@ export function App() {
 
   const handleDeleteRecord = useCallback((id: string) => {
     setHistory((prev) => deleteTestRecord(prev, id));
+    setStorageFull(false);
+  }, []);
+
+  const handleClearHistory = useCallback(() => {
+    setHistory(saveHistory([]));
+    setStorageFull(false);
   }, []);
 
   const handleUpdateSettings = useCallback((next: UserSettings) => {
@@ -123,18 +138,29 @@ export function App() {
       />
 
       <main className="app-main">
+        {storageFull && (
+          <div className="storage-banner" role="alert">
+            Bộ nhớ cục bộ đã đầy nên kết quả mới chưa được lưu bền vững. Hãy vào Lịch sử để xuất
+            JSON sao lưu và xóa bớt các bài cũ.
+          </div>
+        )}
         {section === 'test' && (
           <TypingView
             settings={settings}
             history={history}
             onCompleteTest={handleCompleteTest}
             onNavigateHistory={() => setSection('history')}
+            practiceRequest={practiceRequest}
           />
         )}
 
         {section === 'analytics' && (
           <Suspense fallback={null}>
-            <AnalyticsView history={history} onStartTest={() => setSection('test')} />
+            <AnalyticsView
+              history={history}
+              onStartTest={() => setSection('test')}
+              onPracticeWords={handlePracticeWords}
+            />
           </Suspense>
         )}
 
@@ -145,8 +171,10 @@ export function App() {
               settings={settings}
               weeklyGoals={weeklyGoals}
               onDeleteRecord={handleDeleteRecord}
+              onClearHistory={handleClearHistory}
               onImportBackup={handleImportBackup}
               onStartTest={() => setSection('test')}
+              onPracticeWords={handlePracticeWords}
             />
           </Suspense>
         )}

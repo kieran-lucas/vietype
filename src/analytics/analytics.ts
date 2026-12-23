@@ -52,6 +52,8 @@ export interface AnalyticsSummary {
     bestWpm: number;
     avgAccuracy: number;
   }>;
+  /** Most frequently mistyped words across the filtered records. */
+  topMistypedWords: Array<{ word: string; count: number }>;
 }
 
 export interface PersonalRecordEntry {
@@ -110,6 +112,7 @@ export function computeAnalytics(
       wpmDistribution: [],
       byMode: [],
       byDifficulty: [],
+      topMistypedWords: [],
     };
   }
 
@@ -225,7 +228,24 @@ export function computeAnalytics(
     wpmDistribution,
     byMode,
     byDifficulty,
+    topMistypedWords: computeTopMistypedWords(chronological),
   };
+}
+
+export function computeTopMistypedWords(
+  records: TestRecord[],
+  limit = 12,
+): Array<{ word: string; count: number }> {
+  const counts = new Map<string, number>();
+  for (const r of records) {
+    for (const w of r.mistypedWords ?? []) {
+      counts.set(w, (counts.get(w) ?? 0) + 1);
+    }
+  }
+  return Array.from(counts.entries())
+    .map(([word, count]) => ({ word, count }))
+    .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word, 'vi'))
+    .slice(0, limit);
 }
 
 /**

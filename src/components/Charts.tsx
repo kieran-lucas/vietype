@@ -248,8 +248,11 @@ export function SimpleBarChart({ items, unit, height = 190, ariaLabel }: BarChar
   const plotH = height - pad.top - pad.bottom;
 
   const maxVal = Math.max(...items.map((i) => i.value), 1);
-  const barGap = 8;
-  const barW = Math.max(12, (plotW - barGap * (items.length - 1)) / items.length);
+  const barGap = 10;
+  const rawBarW = (plotW - barGap * (items.length - 1)) / items.length;
+  const barW = Math.min(52, Math.max(12, rawBarW));
+  const totalBarsW = items.length * barW + (items.length - 1) * barGap;
+  const startX = pad.left + Math.max(0, (plotW - totalBarsW) / 2);
   const hovered = hoverIdx !== null ? items[hoverIdx] : null;
 
   return (
@@ -269,7 +272,7 @@ export function SimpleBarChart({ items, unit, height = 190, ariaLabel }: BarChar
           strokeWidth="1"
         />
         {items.map((item, idx) => {
-          const x = pad.left + idx * (barW + barGap);
+          const x = startX + idx * (barW + barGap);
           const barH = (item.value / maxVal) * plotH;
           const y = pad.top + plotH - barH;
           const active = hoverIdx === idx;

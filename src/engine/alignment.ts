@@ -259,7 +259,7 @@ export function alignDocument(
 export function buildRenderedWords(
   targetWords: string[],
   normalizedTyped: string,
-  options: { isComposing: boolean; isCompleted: boolean },
+  options: { isComposing: boolean; isCompleted: boolean; targetGraphemes?: string[][] },
 ): { words: RenderedWord[]; activeWordIndex: number; caretGraphemeIndex: number } {
   const endsWithSpace = normalizedTyped.endsWith(' ');
   const typedTokens = normalizedTyped.length === 0 ? [''] : normalizedTyped.split(' ');
@@ -270,7 +270,8 @@ export function buildRenderedWords(
   let caretGraphemeIndex = 0;
 
   const words: RenderedWord[] = targetWords.map((targetWord, wordIndex) => {
-    const targetG = segmentGraphemes(targetWord);
+    // Pre-segmented target graphemes avoid re-segmenting the whole text on every keystroke.
+    const targetG = options.targetGraphemes?.[wordIndex] ?? segmentGraphemes(targetWord);
     const isCommitted = wordIndex < activeWordIndex;
     const isActive = !options.isCompleted && wordIndex === activeWordIndex;
     const typedWord =
@@ -374,4 +375,42 @@ export function buildRenderedWords(
     activeWordIndex: Math.min(activeWordIndex, Math.max(0, targetWords.length - 1)),
     caretGraphemeIndex,
   };
+}
+
+/**
+ * Distinct target words the user finished with an error (committed words, plus the final
+ * word when it was typed to full length). Untouched future words are never included.
+ */
+export function collectMistypedWords(
+  targetWords: string[],
+  normalizedTyped: string,
+  max = 30,
+): string[] {
+  if (normalizedTyped.length === 0) return [];
+  const endsWithSpace = normalizedTyped.endsWith(' ');
+  const tokens = normalizedTyped.split(' ');
+  const committed = endsWithSpace ? tokens.length - 1 : tokens.length - 1;
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  const consider = (i: number) => {
+    const target = targetWords[i];
+    if (target === undefined || seen.has(target)) return;
+    if ((tokens[i] ?? '') !== target) {
+      seen.add(target);
+      out.push(target);
+    }
+  };
+
+  for (let i = 0; i < Math.min(committed, targetWords.length); i++) {
+    consider(i);
+  }
+  if (!endsWithSpace && committed < targetWords.length) {
+    const last = tokens[committed] ?? '';
+    const target = targetWords[committed] ?? '';
+    if (segmentGraphemes(last).length >= segmentGraphemes(target).length) {
+      consider(committed);
+    }
+  }
+  return out.slice(0, max);
 }

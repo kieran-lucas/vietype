@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   formatDateTimeVi,
   formatDurationCompact,
@@ -33,12 +33,14 @@ interface HistoryViewProps {
   settings: UserSettings;
   weeklyGoals: WeeklyGoals;
   onDeleteRecord: (id: string) => void;
+  onClearHistory: () => void;
   onImportBackup: (payload: {
     history: TestRecord[];
     settings?: UserSettings;
     weeklyGoals?: WeeklyGoals;
   }) => void;
   onStartTest: () => void;
+  onPracticeWords: (words: string[]) => void;
 }
 
 export function HistoryView({
@@ -46,17 +48,31 @@ export function HistoryView({
   settings,
   weeklyGoals,
   onDeleteRecord,
+  onClearHistory,
   onImportBackup,
   onStartTest,
+  onPracticeWords,
 }: HistoryViewProps) {
   const [modeFilter, setModeFilter] = useState<TestMode | 'all'>('all');
   const [diffFilter, setDiffFilter] = useState<Difficulty | 'all'>('all');
   const [sortField, setSortField] = useState<SortField>('completedAt');
   const [sortDesc, setSortDesc] = useState<boolean>(true);
   const [selectedRecord, setSelectedRecord] = useState<TestRecord | null>(null);
+  const [visibleCount, setVisibleCount] = useState<number>(50);
+  const [confirmClear, setConfirmClear] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null,
   );
+
+  // Close detail modal with Escape
+  useEffect(() => {
+    if (!selectedRecord) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedRecord(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedRecord]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -159,6 +175,38 @@ export function HistoryView({
           >
             Nhập JSON
           </button>
+          {history.length > 0 && !confirmClear && (
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              onClick={() => setConfirmClear(true)}
+            >
+              Xóa tất cả
+            </button>
+          )}
+          {confirmClear && (
+            <>
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                onClick={() => {
+                  onClearHistory();
+                  setSelectedRecord(null);
+                  setConfirmClear(false);
+                  setFeedback({ type: 'ok', text: 'Đã xóa toàn bộ lịch sử cục bộ.' });
+                }}
+              >
+                Xác nhận xóa ({history.length})
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setConfirmClear(false)}
+              >
+                Hủy
+              </button>
+            </>
+          )}
           <input
             ref={fileInputRef}
             type="file"
@@ -219,7 +267,10 @@ export function HistoryView({
             className="select-input"
             aria-label="Lọc lịch sử theo chế độ"
             value={modeFilter}
-            onChange={(e) => setModeFilter(e.target.value as TestMode | 'all')}
+            onChange={(e) => {
+              setModeFilter(e.target.value as TestMode | 'all');
+              setVisibleCount(50);
+            }}
           >
             <option value="all">Mọi chế độ</option>
             <option value="time">Thời gian</option>
@@ -232,7 +283,10 @@ export function HistoryView({
             className="select-input"
             aria-label="Lọc lịch sử theo độ khó"
             value={diffFilter}
-            onChange={(e) => setDiffFilter(e.target.value as Difficulty | 'all')}
+            onChange={(e) => {
+              setDiffFilter(e.target.value as Difficulty | 'all');
+              setVisibleCount(50);
+            }}
           >
             <option value="all">Mọi độ khó</option>
             <option value="de">Dễ</option>
@@ -242,7 +296,7 @@ export function HistoryView({
         </div>
 
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }} className="tabular">
-          Hiển thị {sortedHistory.length} / {history.length} bài
+          Hiển thị {Math.min(visibleCount, sortedHistory.length)} / {sortedHistory.length} bài
         </div>
       </div>
 
@@ -318,7 +372,7 @@ export function HistoryView({
               </tr>
             </thead>
             <tbody>
-              {sortedHistory.map((r) => (
+              {sortedHistory.slice(0, visibleCount).map((r) => (
                 <tr key={r.id}>
                   <td className="tabular" style={{ whiteSpace: 'nowrap' }}>
                     {formatDateTimeVi(r.completedAt)}
@@ -374,6 +428,17 @@ export function HistoryView({
               ))}
             </tbody>
           </table>
+          {sortedHistory.length > visibleCount && (
+            <div style={{ padding: 14, textAlign: 'center', borderTop: '1px solid var(--border)' }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setVisibleCount((c) => c + 50)}
+              >
+                Xem thêm ({sortedHistory.length - visibleCount} bài còn lại)
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -451,6 +516,39 @@ export function HistoryView({
                 height={180}
                 ariaLabel="Biểu đồ chi tiết bài kiểm tra"
               />
+            )}
+
+            {selectedRecord.mistypedWords && selectedRecord.mistypedWords.length > 0 && (
+              <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 12,
+                  }}
+                >
+                  <div className="eyebrow">
+                    Từ gõ sai ({selectedRecord.mistypedWords.length})
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      const words = selectedRecord.mistypedWords ?? [];
+                      setSelectedRecord(null);
+                      onPracticeWords(words);
+                    }}
+                  >
+                    Luyện các từ này
+                  </button>
+                </div>
+                <div className="word-list">
+                  {selectedRecord.mistypedWords.map((w) => (
+                    <span key={w}>{w}</span>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
         </div>
