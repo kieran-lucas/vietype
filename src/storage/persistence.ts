@@ -1,8 +1,10 @@
 import type {
+  ContentOptions,
   Difficulty,
   IntervalSample,
   TestMode,
   TestRecord,
+  Topic,
   UserSettings,
   WeeklyGoals,
 } from '../types/typing';
@@ -433,4 +435,69 @@ export function parseAndValidateBackupJson(jsonText: string): ImportValidationRe
     weeklyGoals,
     importedCount: validRecords.length,
   };
+}
+
+const TOPIC_IDS: Topic[] = [
+  'doi-song',
+  'cong-nghe',
+  'khoa-hoc',
+  'thien-nhien',
+  'van-hoa',
+  'du-lich',
+  'giao-duc',
+  'xa-hoi',
+];
+const STORAGE_KEY_TEST_CONFIG = 'vietky.testconfig.v1';
+
+export interface SavedTestConfig {
+  durationSeconds: number;
+  wordCount: number;
+  topic: Topic | 'all';
+  options: ContentOptions;
+}
+
+export const DEFAULT_TEST_CONFIG: SavedTestConfig = {
+  durationSeconds: 30,
+  wordCount: 25,
+  topic: 'all',
+  options: { punctuation: false, uppercase: false, numbers: false },
+};
+
+export function sanitizeTestConfig(raw: unknown): SavedTestConfig {
+  const base = DEFAULT_TEST_CONFIG;
+  if (!raw || typeof raw !== 'object') return { ...base, options: { ...base.options } };
+  const r = raw as Record<string, unknown>;
+  const int = (v: unknown, min: number, max: number, fb: number) =>
+    typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : fb;
+  const o = (r.options && typeof r.options === 'object' ? r.options : {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    durationSeconds: int(r.durationSeconds, 5, 600, base.durationSeconds),
+    wordCount: int(r.wordCount, 5, 300, base.wordCount),
+    topic:
+      r.topic === 'all' || TOPIC_IDS.includes(r.topic as Topic)
+        ? (r.topic as Topic | 'all')
+        : 'all',
+    options: {
+      punctuation: o.punctuation === true,
+      uppercase: o.uppercase === true,
+      numbers: o.numbers === true,
+    },
+  };
+}
+
+export function loadTestConfig(): SavedTestConfig {
+  const raw = safeReadStorage(STORAGE_KEY_TEST_CONFIG);
+  if (!raw) return sanitizeTestConfig(null);
+  try {
+    return sanitizeTestConfig(JSON.parse(raw));
+  } catch {
+    return sanitizeTestConfig(null);
+  }
+}
+
+export function saveTestConfig(config: SavedTestConfig): void {
+  safeWriteStorage(STORAGE_KEY_TEST_CONFIG, JSON.stringify(sanitizeTestConfig(config)));
 }

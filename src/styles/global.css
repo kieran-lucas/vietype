@@ -306,8 +306,8 @@ button {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  justify-content: flex-start;
+  gap: var(--space-2) var(--space-6);
   padding: var(--space-3) var(--space-4);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -323,10 +323,7 @@ button {
 }
 
 .control-divider {
-  width: 1px;
-  height: 20px;
-  background: var(--border);
-  margin: 0 var(--space-2);
+  display: none;
 }
 
 .seg-btn {
@@ -444,40 +441,42 @@ button {
 }
 
 .typing-viewport {
+  --lh: 2.05;
+  --row-gap: 0.12em;
   position: relative;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: hidden;
   scroll-behavior: smooth;
-  scrollbar-width: thin;
   user-select: none;
+  /* Exactly three rows are visible: no clipped half-lines, no scrollbar. */
+  height: calc(3 * (var(--lh) * 1em + 3px) + 2 * var(--row-gap) + 8px);
 }
 
 .typing-viewport.size-small {
   font-size: 20px;
-  max-height: 210px;
 }
 
 .typing-viewport.size-medium {
   font-size: 25px;
-  max-height: 245px;
 }
 
 .typing-viewport.size-large {
   font-size: 30px;
-  max-height: 290px;
 }
 
 .typing-viewport.density-compact {
+  --lh: 1.8;
   line-height: 1.8;
   letter-spacing: 0;
 }
 
 .typing-viewport.density-comfortable {
+  --lh: 2.05;
   line-height: 2.05;
   letter-spacing: 0.005em;
 }
 
 .typing-viewport.density-spacious {
+  --lh: 2.3;
   line-height: 2.3;
   letter-spacing: 0.015em;
 }
@@ -486,7 +485,7 @@ button {
   display: flex;
   flex-wrap: wrap;
   column-gap: 0.42em;
-  row-gap: 0.12em;
+  row-gap: var(--row-gap);
   padding: 4px 2px;
 }
 
@@ -1030,6 +1029,7 @@ button {
     order: 3;
     width: 100%;
     overflow-x: auto;
+    scrollbar-width: none;
     border-top: 1px solid var(--border);
     padding-top: 4px;
     height: 40px;

@@ -38,6 +38,7 @@ import type {
   Topic,
   UserSettings,
 } from '../types/typing';
+import { loadTestConfig, saveTestConfig } from '../storage/persistence';
 import { ResultsView } from './ResultsView';
 
 const TIME_PRESETS = [15, 30, 60, 120];
@@ -56,19 +57,18 @@ export function TypingView({
   onCompleteTest,
   onNavigateHistory,
 }: TypingViewProps) {
+  const [initialConfig] = useState(() => loadTestConfig());
   const [mode, setMode] = useState<TestMode>(settings.defaultMode);
-  const [durationSeconds, setDurationSeconds] = useState<number>(30);
+  const [durationSeconds, setDurationSeconds] = useState<number>(
+    () => initialConfig.durationSeconds,
+  );
   const [customDurationInput, setCustomDurationInput] = useState<string>('');
-  const [wordCount, setWordCount] = useState<number>(25);
+  const [wordCount, setWordCount] = useState<number>(() => initialConfig.wordCount);
   const [customWordInput, setCustomWordInput] = useState<string>('');
   const [difficulty, setDifficulty] = useState<Difficulty>(settings.defaultDifficulty);
-  const [topic, setTopic] = useState<Topic | 'all'>('all');
+  const [topic, setTopic] = useState<Topic | 'all'>(() => initialConfig.topic);
   const [selectedPassageId, setSelectedPassageId] = useState<string>('');
-  const [options, setOptions] = useState<ContentOptions>({
-    punctuation: false,
-    uppercase: false,
-    numbers: false,
-  });
+  const [options, setOptions] = useState<ContentOptions>(() => initialConfig.options);
 
   // Custom text state (strictly separated from typing input)
   const [customDraft, setCustomDraft] = useState<string>(
@@ -89,6 +89,10 @@ export function TypingView({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const activeWordRef = useRef<HTMLSpanElement | null>(null);
   const completedIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    saveTestConfig({ durationSeconds, wordCount, topic, options });
+  }, [durationSeconds, wordCount, topic, options]);
 
   const availablePassages = useMemo(
     () => listPassagesByFilter(difficulty, topic),
@@ -210,30 +214,22 @@ export function TypingView({
     onCompleteTest,
   ]);
 
-  // Monotonic timer loop while running (handles rAF + background tab visibility fallback)
+  // Monotonic timer loop: 100ms ticks are enough for the UI (elapsed time is always
+  // derived from performance.now(), so throttled tabs cannot drift the result).
   useEffect(() => {
     if (session.status !== 'running') {
       return;
     }
-    let rafId = 0;
     const tick = () => {
       const now = performance.now();
       setClockNow(now);
       setSession((prev) => handleTimerTick(prev, now));
-      rafId = window.requestAnimationFrame(tick);
     };
-    rafId = window.requestAnimationFrame(tick);
-
-    // Fallback interval for inactive/throttled tabs
-    const intervalId = window.setInterval(() => {
-      const now = performance.now();
-      setClockNow(now);
-      setSession((prev) => handleTimerTick(prev, now));
-    }, 250);
-
+    const intervalId = window.setInterval(tick, 100);
+    document.addEventListener('visibilitychange', tick);
     return () => {
-      window.cancelAnimationFrame(rafId);
       window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', tick);
     };
   }, [session.status]);
 
@@ -278,12 +274,23 @@ export function TypingView({
         handleRestartSame();
         return;
       }
+      // Type-to-focus: start typing anywhere without clicking the text area first.
+      if (
+        e.key.length === 1 &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        document.activeElement === document.body
+      ) {
+        textareaRef.current?.focus();
+      }
       if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
         const target = e.target as HTMLElement | null;
-        const isEditingCustomText = target?.id === 'custom-text-editor';
-        const isEditingNumberInput =
-          target?.tagName === 'INPUT' || target?.tagName === 'SELECT';
-        if (!isEditingCustomText && !isEditingNumberInput) {
+        // Tab resets only from the typing context; elsewhere it keeps normal keyboard
+        // navigation (Shift+Tab leaves the typing area).
+        const isTypingContext =
+          target === textareaRef.current || target === document.body;
+        if (isTypingContext) {
           e.preventDefault();
           handleRestartSame();
           return;
@@ -353,13 +360,15 @@ export function TypingView({
     const activeEl = activeWordRef.current;
     if (!viewport || !activeEl) return;
 
-    const wordTop = activeEl.offsetTop;
-    const wordBottom = wordTop + activeEl.offsetHeight;
-    const viewTop = viewport.scrollTop;
-    const viewBottom = viewTop + viewport.clientHeight;
+    // Snap by whole rows: keep the active row on the 2nd visible line.
+    const firstEl = viewport.querySelector<HTMLElement>('.t-word');
+    const wordsEl = activeEl.parentElement;
+    const gap = wordsEl ? parseFloat(getComputedStyle(wordsEl).rowGap) || 0 : 0;
+    const pitch = activeEl.offsetHeight + gap;
+    const rowOffset = activeEl.offsetTop - (firstEl ? firstEl.offsetTop : 0);
+    const targetTop = Math.max(0, rowOffset - pitch);
 
-    if (wordBottom > viewBottom - 28 || wordTop < viewTop + 8) {
-      const targetTop = Math.max(0, wordTop - 44);
+    if (Math.abs(viewport.scrollTop - targetTop) > 1) {
       if (typeof viewport.scrollTo === 'function') {
         viewport.scrollTo({
           top: targetTop,
@@ -384,6 +393,8 @@ export function TypingView({
       isFinal: false,
       isComposing: session.isComposing,
       samples: session.samples,
+      // Avoid misleading WPM spikes during the first second of a test.
+      minElapsedMs: 1500,
     });
   }, [session, clockNow]);
 
@@ -438,7 +449,16 @@ export function TypingView({
   return (
     <section aria-label="Không gian kiểm tra tốc độ gõ">
       {/* Control Bar */}
-      <div className="control-bar" role="toolbar" aria-label="Tùy chỉnh bài kiểm tra">
+      <div
+        className="control-bar"
+        role="toolbar"
+        aria-label="Tùy chỉnh bài kiểm tra"
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('button')) {
+            window.setTimeout(() => textareaRef.current?.focus(), 0);
+          }
+        }}
+      >
         {/* Mode Selector */}
         <div className="control-group" role="group" aria-label="Chế độ kiểm tra">
           {(
@@ -737,6 +757,7 @@ export function TypingView({
           autoCorrect="off"
           spellCheck={false}
           data-testid="typing-input"
+          autoFocus
         />
 
         <div

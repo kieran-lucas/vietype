@@ -8,21 +8,25 @@ describe('ViệtKý UI integration', () => {
     document.documentElement.removeAttribute('data-theme');
   });
 
-  it('renders main Vietnamese sections and navigates cleanly', () => {
+  it('renders main Vietnamese sections and navigates cleanly', async () => {
     render(<App />);
     expect(screen.getByRole('navigation', { name: 'Điều hướng chính' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Thống kê' }));
-    expect(screen.getByRole('heading', { name: 'Thống kê cá nhân' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Thống kê cá nhân' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Lịch sử' }));
-    expect(screen.getByRole('heading', { name: 'Lịch sử & Kỷ lục cá nhân' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Lịch sử & Kỷ lục cá nhân' }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Thành tích' }));
-    expect(screen.getByRole('heading', { name: 'Thành tích & Mục tiêu tuần' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Thành tích & Mục tiêu tuần' }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cài đặt' }));
-    expect(screen.getByRole('heading', { name: 'Cài đặt' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Cài đặt' })).toBeInTheDocument();
   });
 
   it('completes a custom Vietnamese test with IME composition and displays ResultsView', () => {
@@ -45,7 +49,7 @@ describe('ViệtKý UI integration', () => {
     expect(screen.getByRole('button', { name: 'Kiểm tra lại' })).toBeInTheDocument();
   });
 
-  it('validates invalid custom text and toggles dark/light theme', () => {
+  it('validates invalid custom text and toggles dark/light theme', async () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Tự nhập' }));
     const editor = screen.getByLabelText(/Trình soạn thảo văn bản tự nhập/i);
@@ -55,7 +59,7 @@ describe('ViệtKý UI integration', () => {
 
     // Toggle theme via Settings
     fireEvent.click(screen.getByRole('button', { name: 'Cài đặt' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Tối', pressed: false }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Tối', pressed: false }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
   });
 

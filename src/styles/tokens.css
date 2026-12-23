@@ -26,7 +26,8 @@
   --provisional-bg: rgba(36, 87, 230, 0.1);
 
   --font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: ui-monospace, 'Cascadia Mono', SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
 
   --radius-xs: 2px;
   --radius-sm: 4px;
@@ -47,6 +48,7 @@
 }
 
 [data-theme='dark'] {
+  color-scheme: dark;
   /* Intentional Swiss Dark Slate-Navy Palette */
   --accent: #5b8bff;
   --accent-hover: #7aa2ff;

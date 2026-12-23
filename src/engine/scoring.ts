@@ -30,9 +30,18 @@ export function calculateMetrics(params: {
   isFinal: boolean;
   isComposing: boolean;
   samples?: IntervalSample[];
+  /** Below this elapsed time rates report 0 (default 250ms; live UI uses a larger value). */
+  minElapsedMs?: number;
 }): ScoringResult {
-  const { targetWords, normalizedTyped, elapsedMs, isFinal, isComposing, samples = [] } =
-    params;
+  const {
+    targetWords,
+    normalizedTyped,
+    elapsedMs,
+    isFinal,
+    isComposing,
+    samples = [],
+    minElapsedMs = MIN_ELAPSED_MS_FOR_RATE,
+  } = params;
 
   const alignment = alignDocument(targetWords, normalizedTyped, {
     isFinal,
@@ -41,7 +50,7 @@ export function calculateMetrics(params: {
 
   const safeElapsedMs = Math.max(0, elapsedMs);
   const minutes =
-    safeElapsedMs >= MIN_ELAPSED_MS_FOR_RATE ? safeElapsedMs / 60_000 : 0;
+    safeElapsedMs >= minElapsedMs ? safeElapsedMs / 60_000 : 0;
 
   const wpm = minutes > 0 ? alignment.correctGraphemes / 5 / minutes : 0;
   const rawWpm = minutes > 0 ? alignment.totalTypedGraphemes / 5 / minutes : 0;

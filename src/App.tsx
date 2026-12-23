@@ -1,10 +1,20 @@
-import { useCallback, useEffect, useState } from 'react';
-import { AchievementsView } from './components/AchievementsView';
-import { AnalyticsView } from './components/AnalyticsView';
+import { useCallback, useEffect, useState, lazy, Suspense } from 'react';
 import { Header, type NavSection } from './components/Header';
-import { HistoryView } from './components/HistoryView';
-import { SettingsView } from './components/SettingsView';
 import { TypingView } from './components/TypingView';
+
+// Secondary screens are code-split so the typing screen loads fast.
+const AnalyticsView = lazy(() =>
+  import('./components/AnalyticsView').then((m) => ({ default: m.AnalyticsView })),
+);
+const HistoryView = lazy(() =>
+  import('./components/HistoryView').then((m) => ({ default: m.HistoryView })),
+);
+const AchievementsView = lazy(() =>
+  import('./components/AchievementsView').then((m) => ({ default: m.AchievementsView })),
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView })),
+);
 import {
   addTestRecord,
   deleteTestRecord,
@@ -123,36 +133,38 @@ export function App() {
         )}
 
         {section === 'analytics' && (
-          <AnalyticsView
-            history={history}
-            onStartTest={() => setSection('test')}
-          />
+          <Suspense fallback={null}>
+            <AnalyticsView history={history} onStartTest={() => setSection('test')} />
+          </Suspense>
         )}
 
         {section === 'history' && (
-          <HistoryView
-            history={history}
-            settings={settings}
-            weeklyGoals={weeklyGoals}
-            onDeleteRecord={handleDeleteRecord}
-            onImportBackup={handleImportBackup}
-            onStartTest={() => setSection('test')}
-          />
+          <Suspense fallback={null}>
+            <HistoryView
+              history={history}
+              settings={settings}
+              weeklyGoals={weeklyGoals}
+              onDeleteRecord={handleDeleteRecord}
+              onImportBackup={handleImportBackup}
+              onStartTest={() => setSection('test')}
+            />
+          </Suspense>
         )}
 
         {section === 'achievements' && (
-          <AchievementsView
-            history={history}
-            weeklyGoals={weeklyGoals}
-            onUpdateGoals={handleUpdateGoals}
-          />
+          <Suspense fallback={null}>
+            <AchievementsView
+              history={history}
+              weeklyGoals={weeklyGoals}
+              onUpdateGoals={handleUpdateGoals}
+            />
+          </Suspense>
         )}
 
         {section === 'settings' && (
-          <SettingsView
-            settings={settings}
-            onUpdateSettings={handleUpdateSettings}
-          />
+          <Suspense fallback={null}>
+            <SettingsView settings={settings} onUpdateSettings={handleUpdateSettings} />
+          </Suspense>
         )}
       </main>
 

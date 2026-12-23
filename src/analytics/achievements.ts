@@ -12,29 +12,39 @@ export interface WeeklyGoalProgress {
   targetAccuracy: number;
 }
 
+/** Results shorter than this are stored but never unlock speed/accuracy milestones. */
+export const MIN_QUALIFYING_MS = 5000;
+export const MIN_QUALIFYING_GRAPHEMES = 30;
+
+export function isQualifyingResult(r: TestRecord): boolean {
+  return r.elapsedMs >= MIN_QUALIFYING_MS && r.totalTypedGraphemes >= MIN_QUALIFYING_GRAPHEMES;
+}
+
 /**
  * Compute real-data-only achievements from completed test history.
  */
 export function evaluateAchievements(
-  records: TestRecord[],
+  allRecords: TestRecord[],
   nowMs = Date.now(),
 ): Achievement[] {
+  const records = allRecords;
   const chronological = [...records].sort(
     (a, b) => Date.parse(a.completedAt) - Date.parse(b.completedAt),
   );
+  const qualifying = chronological.filter(isQualifyingResult);
 
   const firstTest = chronological[0];
-  const maxWpm = chronological.reduce((m, r) => Math.max(m, r.wpm), 0);
+  const maxWpm = qualifying.reduce((m, r) => Math.max(m, r.wpm), 0);
   const firstAtWpm = (threshold: number) =>
-    chronological.find((r) => r.wpm >= threshold)?.completedAt;
+    qualifying.find((r) => r.wpm >= threshold)?.completedAt;
 
-  const highAccRecord = chronological.find(
+  const highAccRecord = qualifying.find(
     (r) => r.accuracy >= 98 && r.totalTypedGraphemes >= 40,
   );
-  const perfectAccRecord = chronological.find(
+  const perfectAccRecord = qualifying.find(
     (r) => r.accuracy === 100 && r.totalTypedGraphemes >= 40,
   );
-  const steadyRecord = chronological.find(
+  const steadyRecord = qualifying.find(
     (r) => r.consistency !== null && r.consistency >= 85,
   );
 
@@ -131,7 +141,7 @@ export function evaluateAchievements(
       progressCurrent: highAccRecord
         ? 98
         : round1(
-            chronological
+            qualifying
               .filter((r) => r.totalTypedGraphemes >= 40)
               .reduce((m, r) => Math.max(m, r.accuracy), 0),
           ),
@@ -148,7 +158,7 @@ export function evaluateAchievements(
       progressCurrent: perfectAccRecord
         ? 100
         : round1(
-            chronological
+            qualifying
               .filter((r) => r.totalTypedGraphemes >= 40)
               .reduce((m, r) => Math.max(m, r.accuracy), 0),
           ),
@@ -163,7 +173,7 @@ export function evaluateAchievements(
       unlocked: Boolean(steadyRecord),
       unlockedAt: steadyRecord?.completedAt,
       progressCurrent: round1(
-        chronological.reduce((m, r) => Math.max(m, r.consistency ?? 0), 0),
+        qualifying.reduce((m, r) => Math.max(m, r.consistency ?? 0), 0),
       ),
       progressTarget: 85,
       unit: '%',

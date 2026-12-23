@@ -15,6 +15,8 @@ interface PerformanceLineChartProps {
   unit: string;
   height?: number;
   ariaLabel: string;
+  /** Minimum number of points required before a line is drawn. */
+  minPoints?: number;
 }
 
 export function PerformanceLineChart({
@@ -24,15 +26,21 @@ export function PerformanceLineChart({
   unit,
   height = 220,
   ariaLabel,
+  minPoints = 1,
 }: PerformanceLineChartProps) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
-  if (points.length === 0) {
+  if (points.length < minPoints) {
     return (
       <div style={{ padding: '24px 0', color: 'var(--text-muted)', fontSize: 13 }}>
-        Chưa đủ dữ liệu để vẽ biểu đồ.
+        {minPoints > 1
+          ? `Cần tối thiểu ${minPoints} bài để thể hiện xu hướng.`
+          : 'Chưa đủ dữ liệu để vẽ biểu đồ.'}
       </div>
     );
+  }
+  if (points.length === 0) {
+    return null;
   }
 
   const width = 680;
@@ -44,7 +52,7 @@ export function PerformanceLineChart({
     p.secondary !== undefined ? [p.primary, p.secondary] : [p.primary],
   );
   const rawMax = Math.max(...allValues, 10);
-  const yMax = Math.ceil(rawMax / 10) * 10;
+  const yMax = Math.ceil(rawMax / 20) * 20;
   const yTicks = [0, Math.round(yMax / 2), yMax];
 
   const getX = (idx: number) =>

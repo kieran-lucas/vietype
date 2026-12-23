@@ -204,6 +204,7 @@ export function AnalyticsView({ history, onStartTest }: AnalyticsViewProps) {
                 secondaryLabel="Raw WPM"
                 unit="WPM"
                 height={200}
+                minPoints={2}
                 ariaLabel="Biểu đồ xu hướng WPM gần đây"
               />
             </div>
@@ -220,6 +221,7 @@ export function AnalyticsView({ history, onStartTest }: AnalyticsViewProps) {
                 primaryLabel="Độ chính xác"
                 unit="%"
                 height={200}
+                minPoints={2}
                 ariaLabel="Biểu đồ xu hướng độ chính xác"
               />
             </div>

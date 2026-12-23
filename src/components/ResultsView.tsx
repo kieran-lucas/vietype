@@ -72,6 +72,10 @@ export function ResultsView({
 
   return (
     <section aria-label="Kết quả bài kiểm tra">
+      <div className="sr-only" role="status">
+        Hoàn thành bài kiểm tra: {formatNumberVi(record.wpm)} WPM, độ chính xác{' '}
+        {formatNumberVi(record.accuracy)} phần trăm, {record.errorCount} lỗi.
+      </div>
       <div className="section-head">
         <div>
           <div className="eyebrow">Kết quả hoàn thành</div>

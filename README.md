@@ -15,6 +15,10 @@
 - **Tương thích bộ gõ tiếng Việt (Telex / VNI)**: Dùng `<textarea>` thực của trình duyệt làm nguồn dữ liệu duy nhất, chuẩn hóa **Unicode NFC**, tách cụm ký tự hiển thị bằng `Intl.Segmenter` (có fallback chuẩn regex dấu kết hợp), xử lý đầy đủ `compositionstart`/`compositionupdate`/`compositionend` và cả thay thế không phát sự kiện composition.
 - **Kết quả & Phân tích cá nhân**: Biểu đồ SVG tương tác theo thời gian (WPM, Raw WPM, lỗi), trang **Thống kê** với bộ lọc thời gian/chế độ/độ khó/thời lượng, trang **Lịch sử** có sắp xếp, chi tiết bài, kỷ lục cá nhân độc lập theo từng cấu hình chuẩn, sao lưu & khôi phục JSON có kiểm tra lược đồ.
 - **Thành tích & Mục tiêu tuần**: Hệ thống cột mốc dựa hoàn toàn trên kết quả thực tế cùng mục tiêu 7 ngày có thể tùy chỉnh.
+- **Phím tắt**: `Tab` (hoặc `Esc`, `Alt+R`) làm lại bài ngay lập tức; chỉ cần bắt đầu gõ là ô nhập tự nhận tiêu điểm. `Tab` chỉ reset khi con trỏ ở vùng gõ, nên điều hướng bàn phím ở nơi khác vẫn hoạt động bình thường.
+- **Ngoại tuyến hoàn toàn**: Phông chữ Be Vietnam Pro được đóng gói cục bộ (`@fontsource`), không gọi mạng; bản desktop áp dụng Content-Security-Policy chặt, chỉ cho phép một cửa sổ, hỗ trợ `F11` (toàn màn hình) và `Ctrl +/-/0` (thu phóng).
+- **Ghi nhớ cấu hình bài kiểm tra**: Thời lượng, số từ, chủ đề và các tùy chọn Dấu câu/Chữ hoa/Chữ số được lưu lại cho lần sau.
+- **Thành tích đáng tin cậy**: Chỉ các bài tối thiểu 5 giây và 30 ký tự mới mở khóa cột mốc tốc độ/chính xác/ổn định.
 - **Cài đặt & Cá nhân hóa**: Giao diện Sáng / Tối / Theo hệ thống, cỡ chữ, mật độ dòng, kiểu con trỏ (vạch dọc, khối, gạch chân), âm thanh Web Audio nhẹ (tắt mặc định), giảm chuyển động, chế độ & độ khó mặc định.
 
 ---
